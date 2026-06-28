@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ar" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Conri Coding — Circular Radial Command Menu</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  body { background: #0A0A0B; font-family: 'Inter', sans-serif; margin: 0; }
+  .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+  .radial-overlay {
+    transition: opacity 0.25s ease;
+  }
+
+  .radial-item {
+    transition: transform 0.35s cubic-bezier(.2,.8,.2,1),
+                opacity 0.3s ease,
+                box-shadow 0.2s ease,
+                background 0.2s ease;
+  }
+
+  .radial-item:hover,
+  .radial-item.is-focused {
+    box-shadow: 0 0 28px rgba(124,58,237,0.55), 0 0 14px rgba(34,211,238,0.5);
+    background: linear-gradient(135deg, rgba(34,211,238,0.25), rgba(124,58,237,0.25));
+  }
+
+  .radial-center {
+    background: radial-gradient(circle, rgba(34,211,238,0.12), transparent 70%);
+  }
+
+  .fab-button {
+    background: linear-gradient(135deg, #22d3ee, #2563eb, #7c3aed);
+    box-shadow: 0 0 24px rgba(124,58,237,0.45);
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone@7.27.1/babel.min.js" crossorigin></script>
+
+<script type="text/babel" data-presets="react,env">
+const { useState, useEffect, useRef, useCallback } = React;
+
+const RADIUS = 140;
+
+function polarPosition(index, total) {
+  const angle = (index / total) * 2 * Math.PI - Math.PI / 2;
+  return {
+    x: Math.cos(angle) * RADIUS,
+    y: Math.sin(angle) * RADIUS,
+  };
+}
+
+function RadialMenu({ items, open, onClose }) {
+  const [focusedIndex, setFocusedIndex] = useState(0);
+  const itemRefs = useRef([]);
+
+  useEffect(() => {
+    if (!open) return;
+    setFocusedIndex(0);
+
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        onClose();
+      } else if (e.key === "ArrowRight" || e.key === "Tab") {
+        e.preventDefault();
+        setFocusedIndex((i) => (i + 1) % items.length);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setFocusedIndex((i) => (i - 1 + items.length) % items.length);
+      } else if (e.key === "Enter") {
+        items[focusedIndex].onSelect && items[focusedIndex].onSelect();
+        onClose();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, items, focusedIndex, onClose]);
+
+  useEffect(() => {
+    if (open && itemRefs.current[focusedIndex]) {
+      itemRefs.current[focusedIndex].focus();
+    }
+  }, [focusedIndex, open]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <div
+        onClick={onClose}
+        className="radial-overlay absolute inset-0 bg-black/70 backdrop-blur-md"
+      />
+
+      <div
+        role="menu"
+        aria-label="Command menu"
+        className="radial-center relative w-[1px] h-[1px] rounded-full"
+      >
+        {items.map((item, i) => {
+          const pos = polarPosition(i, items.length);
+          return (
+            <button
+              key={item.label}
+              ref={(el) => (itemRefs.current[i] = el)}
+              role="menuitem"
+              tabIndex={focusedIndex === i ? 0 : -1}
+              aria-label={item.label}
+              onClick={() => { item.onSelect && item.onSelect(); onClose(); }}
+              onFocus={() => setFocusedIndex(i)}
+              style={{
+                transform: `translate(${pos.x}px, ${pos.y}px) translate(-50%, -50%)`,
+                transitionDelay: `${i * 30}ms`,
+              }}
+              className={`radial-item absolute top-0 left-0 w-16 h-16 rounded-full
+                          bg-white/5 backdrop-blur-xl border border-white/10
+                          flex flex-col items-center justify-center gap-0.5
+                          outline-none focus-visible:ring-2 focus-visible:ring-cyan-400
+                          ${focusedIndex === i ? "is-focused scale-110" : ""}`}
+            >
+              <span className="text-xl" aria-hidden="true">{item.icon}</span>
+              <span className="font-mono text-[9px] text-white/70">{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function FloatingActionButton({ onOpen }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label="فتح قائمة الأوامر"
+      className="fab-button fixed bottom-5 right-5 z-40 w-14 h-14 rounded-full text-white
+                 flex items-center justify-center text-2xl outline-none
+                 focus-visible:ring-2 focus-visible:ring-cyan-400 active:scale-90
+                 transition-transform md:hidden"
+    >
+      ⌘
+    </button>
+  );
+}
+
+function App() {
+  const [open, setOpen] = useState(false);
+
+  const items = [
+    { label: "بحث", icon: "🔍", onSelect: () => console.log("search") },
+    { label: "إنشاء", icon: "✚", onSelect: () => console.log("create") },
+    { label: "الإعدادات", icon: "⚙️", onSelect: () => console.log("settings") },
+    { label: "المشاريع", icon: "📁", onSelect: () => console.log("projects") },
+    { label: "الملف", icon: "👤", onSelect: () => console.log("profile") },
+    { label: "خروج", icon: "🚪", onSelect: () => console.log("logout") },
+  ];
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen((prev) => !prev);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  return (
+    <div className="min-h-screen flex items-center justify-center">
+      <p className="text-white/40 font-mono text-sm">اضغط ⌘K أو Ctrl+K لفتح القائمة</p>
+      <RadialMenu items={items} open={open} onClose={() => setOpen(false)} />
+      <FloatingActionButton onOpen={() => setOpen(true)} />
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
